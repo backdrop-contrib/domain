@@ -10,6 +10,12 @@ description = Test that per-domain settings apply to the request only, and are r
 group = Domain Conf
 file = tests/domain_conf.test
 
+[DomainConfSettingsFormsTestCase]
+name = Domain Conf with Domain Settings
+description = Test that values saved per domain with Domain Settings apply to the request, also when the setting is not in the default config.
+group = Domain Conf
+file = tests/domain_conf.test
+
 [DomainConfLanguageTestCase]
 name = Domain Conf default language
 description = Test the per-domain default language with the Locale module.

@@ -219,6 +219,123 @@ class DomainConfOverridesTestCase extends DomainTestCase {
 }
 
 /**
+ * Tests how Domain Conf applies the values saved with Domain Settings.
+ *
+ * Domain Settings stores the values of a settings form for each domain, with
+ * the list of config files the form saves to. Domain Conf applies them for the
+ * request in domain_conf_domain_bootstrap_full().
+ */
+class DomainConfSettingsFormsTestCase extends DomainTestCase {
+
+  /**
+   * The test domains, keyed by name.
+   *
+   * @var array
+   */
+  protected $domains = array();
+
+  public function setUp($list = array()) {
+    parent::setUp(array_merge(array('domain_conf', 'domain_settings'), $list));
+    $this->domains = $this->domainCreateDomains();
+  }
+
+  /**
+   * Stores per-domain form values the way Domain Settings does.
+   *
+   * @param string $form_id
+   *   The id of the form the values belong to.
+   * @param array $config_names
+   *   The config files the form saves to.
+   * @param array $values
+   *   The saved values: for each domain id, an array of setting name => value.
+   *   Values for the same form that were stored earlier are replaced.
+   */
+  protected function domainSaveFormSettings($form_id, array $config_names, array $values) {
+    $forms = config_get('domain_settings.settings', 'forms_settings');
+    if (!is_array($forms)) {
+      $forms = array();
+    }
+    $forms[$form_id] = $values + array('file_json' => $config_names);
+    config_set('domain_settings.settings', 'forms_settings', $forms);
+  }
+
+  /**
+   * Tests a setting that is not in the default config (issue #96).
+   *
+   * Some modules save settings that depend on the site. Metatag, for example,
+   * has metatag_enable_node__[type] for each content type that was created
+   * after Metatag was enabled. Such a setting can be saved for a domain, but
+   * it is not in the default config file, so it has to be applied even though
+   * the key does not exist yet.
+   */
+  public function testSettingMissingFromDefaultConfig() {
+    $one = $this->domains['one'];
+    $two = $this->domains['two'];
+    $three = $this->domains['three'];
+
+    $stored = config_get_config_storage('active')->read('system.core');
+    $this->assertFalse(array_key_exists('domain_test_setting', $stored), t('The test setting is not in the default system.core config.'));
+
+    $this->domainSaveFormSettings('domain_test_form', array('system.core'), array(
+      $one['domain_id'] => array('domain_test_setting' => 'Value for one'),
+      $two['domain_id'] => array('domain_test_setting' => 'Value for two'),
+    ));
+    // A form that saves to a config file that no longer exists, for example
+    // because its module was uninstalled, must not stop the other settings.
+    $this->domainSaveFormSettings('domain_test_gone_form', array('domain_test_gone.settings'), array(
+      $one['domain_id'] => array('gone_setting' => 'Gone'),
+    ));
+
+    domain_set_domain($one['domain_id'], TRUE);
+    $this->assertIdentical(config_get('system.core', 'domain_test_setting'), 'Value for one', t('A saved setting that is not in the default config is applied.'));
+
+    // Per-domain settings must never be written to the config files.
+    $stored = config_get_config_storage('active')->read('system.core');
+    $this->assertFalse(array_key_exists('domain_test_setting', $stored), t('The per-domain setting was not saved to system.core.'));
+
+    domain_set_domain($two['domain_id'], TRUE);
+    $this->assertIdentical(config_get('system.core', 'domain_test_setting'), 'Value for two', t('Switching domains applies the value of the other domain.'));
+
+    domain_set_domain($three['domain_id'], TRUE);
+    $this->assertNull(config_get('system.core', 'domain_test_setting'), t('A domain without a saved value does not get the value of another domain.'));
+
+    domain_set_domain($one['domain_id'], TRUE);
+    $this->assertIdentical(config_get('system.core', 'domain_test_setting'), 'Value for one', t('Switching back to the first domain applies its value again.'));
+    domain_reset_domain(TRUE);
+  }
+
+  /**
+   * Tests a form that saves to more than one config file.
+   *
+   * Domain Settings stores all the values of such a form in one list, next to
+   * the list of config files. Each value must reach the file it belongs to.
+   */
+  public function testSettingsFormWithSeveralConfigFiles() {
+    $one = $this->domains['one'];
+    $two = $this->domains['two'];
+    $slogan = config_get('system.core', 'site_slogan');
+    $timezone = config_get('system.date', 'default_timezone');
+
+    $this->domainSaveFormSettings('domain_test_multi_form', array('system.date', 'system.core'), array(
+      $one['domain_id'] => array(
+        'default_timezone' => 'Asia/Tokyo',
+        'site_slogan' => 'Slogan for one',
+      ),
+    ));
+
+    domain_set_domain($one['domain_id'], TRUE);
+    $this->assertEqual(config_get('system.date', 'default_timezone'), 'Asia/Tokyo', t('The setting reaches the first config file of the form.'));
+    $this->assertEqual(config_get('system.core', 'site_slogan'), 'Slogan for one', t('The setting reaches the second config file of the form.'));
+
+    domain_set_domain($two['domain_id'], TRUE);
+    $this->assertEqual(config_get('system.date', 'default_timezone'), $timezone, t('Switching domains restores the first config file.'));
+    $this->assertEqual(config_get('system.core', 'site_slogan'), $slogan, t('Switching domains restores the second config file.'));
+    domain_reset_domain(TRUE);
+  }
+
+}
+
+/**
  * Tests the per-domain default language of Domain Conf.
  */
 class DomainConfLanguageTestCase extends DomainTestCase {
