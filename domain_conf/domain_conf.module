@@ -102,10 +102,7 @@ function domain_conf_domain_bootstrap_full($domain) {
             continue;
           }
           foreach ($data[$form_data]['file_json'] as $config_name) {
-            $current = config_get($config_name);
-            if (is_array($current) && array_key_exists($key, $current)) {
-              domain_runtime_config_set($config_name, $key, $value);
-            }
+            domain_runtime_config_set($config_name, $key, $value);
           }
         }
       }
